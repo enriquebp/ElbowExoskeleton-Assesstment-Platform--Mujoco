@@ -1,0 +1,9 @@
+mujoco>=3.1
+myosuite
+pylsl
+websockets
+trimesh
+matplotlib
+numpy
+scipy
+pytest

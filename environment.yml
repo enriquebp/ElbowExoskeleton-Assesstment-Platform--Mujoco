@@ -1,0 +1,17 @@
+name: exo_elbow_platform
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.10
+  - numpy
+  - scipy
+  - pip
+  - pip:
+      - mujoco>=3.1
+      - myosuite
+      - pylsl                 # reused from synchronization_platform for sensor input
+      - websockets             # control panel server
+      - trimesh                # STL inspection/repair for the exo CAD meshes
+      - matplotlib              # heatmap visualizations (visualize_shoulder_boundary.py)
+      - pytest

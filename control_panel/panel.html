@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>exo_elbow_platform — Control Panel</title>
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; background: #f4f4f2; color: #1e1e1e; }
+  header { background: #2E5E4E; color: white; padding: 14px 20px; }
+  .tabs { display: flex; gap: 4px; background: #ddd; padding: 6px 20px 0; }
+  .tab { padding: 8px 16px; background: #eee; cursor: pointer; border-radius: 6px 6px 0 0; }
+  .tab.active { background: #f4f4f2; font-weight: bold; }
+  .panel { display: none; padding: 20px; }
+  .panel.active { display: block; }
+  canvas { background: white; border: 1px solid #ccc; border-radius: 6px; }
+  .limit-line { color: #b33; font-size: 13px; }
+  .card { background: white; border: 1px solid #ddd; border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h2>exo_elbow_platform — Control Panel</h2>
+  <button id="launchViewerBtn" style="margin-top:6px;">Launch 3D Viewer</button>
+  <span id="viewerStatus" style="margin-left:8px; font-size:13px; opacity:0.85;"></span>
+</header>
+<div class="tabs">
+  <div class="tab active" data-tab="sensors">Sensors</div>
+  <div class="tab" data-tab="kinematics">Kinematics</div>
+  <div class="tab" data-tab="torque">Torque / Exo</div>
+  <div class="tab" data-tab="viz">Visualizations</div>
+  <div class="tab" data-tab="sessions">Sessions</div>
+</div>
+
+<div class="panel active" id="sensors">
+  <div class="card">
+    <div style="margin-bottom:10px;">
+      <b>Analysis mode:</b><br>
+      <label><input type="radio" name="mode" value="elbow" checked> Elbow only (fixed shoulder — Stage 3, validated)</label><br>
+      <label><input type="radio" name="mode" value="shoulder"> Elbow + Shoulder (r_shoulder_elev active)</label>
+    </div>
+    <button id="startSensors">Start mock sensors</button>
+    <button id="stopSensors">Stop mock sensors</button>
+    <div id="sensorStatus">status: idle</div>
+  </div>
+  <div class="card">
+    <b>Manual pose (instead of live sensors)</b>
+    <div style="font-size:12px; color:#888; margin-bottom:8px;">Set a fixed shoulder/elbow angle to visually check whether the ROM range looks right — no motion, just a static check.</div>
+    <div>Shoulder (deg): <input type="number" id="manualShoulder" min="-90" max="180" value="0" style="width:70px;"></div>
+    <div style="margin-top:6px;">Elbow (deg): <input type="number" id="manualElbow" min="0" max="130" value="0" style="width:70px;"></div>
+    <button id="applyManualPose" style="margin-top:8px;">Apply pose</button>
+  </div>
+</div>
+
+<div class="panel" id="kinematics">
+  <div class="card">
+    <table style="width:100%; border-collapse:collapse;">
+      <tr style="border-bottom:2px solid #ddd;">
+        <th style="text-align:left; padding:6px;"></th>
+        <th style="text-align:left; padding:6px;">Shoulder</th>
+        <th style="text-align:left; padding:6px;">Elbow</th>
+      </tr>
+      <tr><td style="padding:6px; color:#888;">Angle (deg)</td>
+          <td style="padding:6px;"><span id="shoulderElevation">-</span></td>
+          <td style="padding:6px;"><span id="elbowAngle">-</span></td></tr>
+      <tr><td style="padding:6px; color:#888;">Velocity (deg/s)</td>
+          <td style="padding:6px;"><span id="shoulderVelocity">-</span></td>
+          <td style="padding:6px;"><span id="elbowVelocity">-</span></td></tr>
+      <tr><td style="padding:6px; color:#888;">Acceleration (deg/s²)</td>
+          <td style="padding:6px;"><span id="shoulderAcceleration">-</span></td>
+          <td style="padding:6px;"><span id="elbowAcceleration">-</span></td></tr>
+    </table>
+    <div style="font-size:12px; color:#888; margin-top:8px;">Shoulder column only populates in "Elbow + Shoulder" mode.</div>
+  </div>
+</div>
+
+<div class="panel" id="torque">
+  <div class="card">
+    <div id="shoulderTorqueRow" style="display:none; margin-bottom:8px;">
+      Shoulder torque (Nm): <b id="shoulderTorque">-</b>
+      <span style="font-size:12px; color:#888;"> (no exo assistance here -- this project's exo is elbow-only; shown for context)</span>
+    </div>
+    <div style="margin-bottom:10px; padding:10px; background:#f4f4f2; border-radius:6px;">
+      Exo assist: <b id="assistPctLabel">0</b>%
+      <input type="range" id="assistPctSlider" min="0" max="100" step="5" value="0" style="width:200px; vertical-align:middle;">
+      <div style="font-size:13px; margin-top:6px;">
+        Human muscle still needs: <b id="humanTorqueLabel">-</b> Nm
+        <span style="color:#888;"> (was <span id="totalTorqueLabel">-</span> Nm unassisted)</span>
+      </div>
+      <div style="font-size:13px;">
+        Exo must supply: <b id="exoShareLabel">-</b> Nm <span id="exoShareClass" style="font-weight:bold;"></span>
+      </div>
+    </div>
+    <div id="loadControlRow" style="margin-bottom:10px;">
+      Hand-held load: <b id="loadKgLabel">0</b> kg
+      <input type="range" id="loadKgSlider" min="0" max="10" step="1" value="0" style="width:200px; vertical-align:middle;">
+      <span style="font-size:12px; color:#888;"> (applied at the wrist, live)</span>
+    </div>
+    <canvas id="torqueChart" width="760" height="260"></canvas>
+    <div class="limit-line">Red line = continuous limit (15 Nm) · Dashed = peak limit (24 Nm) — elbow only</div>
+  </div>
+  <div class="card">
+    <canvas id="torqueAngleChart" width="760" height="260"></canvas>
+    <div class="limit-line">Torque vs. ELBOW angle only (shoulder angle not represented here) — dark ring = current point</div>
+  </div>
+</div>
+
+<div class="panel" id="viz">
+  <div class="card">
+    <b>Load-capacity heatmap</b>
+    <div style="font-size:12px; color:#888; margin-bottom:8px;">
+      Sweeps shoulder x elbow x load and shows max sustainable/momentary kg per posture. Takes ~10-30s.
+    </div>
+    <button id="generateHeatmapBtn">Generate heatmap</button>
+    <span id="heatmapStatus" style="margin-left:8px; font-size:13px; color:#888;"></span>
+    <div id="heatmapImageWrap" style="margin-top:10px;"></div>
+  </div>
+  <div class="card">
+    <b>Reference pose snapshots</b>
+    <div style="font-size:12px; color:#888; margin-bottom:8px;">
+      Renders the arm at the key posture limits (0°/90° shoulder x 0°/120° elbow) so you can see what each angle number actually looks like. Uses the current mode (Elbow only / Elbow + Shoulder) and your calibrated exo overlay.
+    </div>
+    <label style="margin-right:8px;">View:
+      <select id="poseViewSelect">
+        <option value="front">Front</option>
+        <option value="side">Side / Lateral</option>
+        <option value="top">Top</option>
+      </select>
+    </label>
+    <button id="capturePosesBtn">Capture reference poses</button>
+    <span id="posesStatus" style="margin-left:8px; font-size:13px; color:#888;"></span>
+    <div id="posesImageWrap" style="margin-top:10px;"></div>
+  </div>
+</div>
+
+<div class="panel" id="sessions">
+  <div class="card">
+    <button id="startRecordingBtn">Start recording</button>
+    <button id="stopRecordingBtn">Stop recording</button>
+    <span id="recordingStatus" style="margin-left:8px; font-size:13px; color:#888;">not recording</span>
+    <div style="font-size:12px; color:#888; margin-top:6px;">
+      Records timestamp, mode, angles, torque, load, and assist split -- one row per live sample.
+    </div>
+  </div>
+  <div class="card">
+    <b>Saved sessions</b>
+    <button id="refreshSessionsBtn" style="margin-left:10px; font-size:12px;">Refresh</button>
+    <ul id="sessionList"><li>(none loaded)</li></ul>
+  </div>
+</div>
+
+<script>
+const ws = new WebSocket("ws://localhost:8765");
+const torqueHistory = [];
+let currentElbowAngle = null, currentShoulderAngle = null;
+const shoulderTorqueHistory = [];
+const torqueAngleHistory = [];
+const MAX_ANGLE_POINTS = 400;
+const MAX_POINTS = 200;
+
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    tab.classList.add("active");
+    document.getElementById(tab.dataset.tab).classList.add("active");
+    if (tab.dataset.tab === "sessions") ws.send(JSON.stringify({action: "list_sessions"}));
+  };
+});
+
+document.getElementById("startSensors").onclick = () => {
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+  ws.send(JSON.stringify({action: "start_mock_sensors", mode: mode}));
+  document.getElementById("shoulderTorqueRow").style.display = (mode === "shoulder") ? "block" : "none";
+};
+document.getElementById("stopSensors").onclick = () => ws.send(JSON.stringify({action: "stop_mock_sensors"}));
+document.getElementById("loadKgSlider").oninput = (e) => {
+  const kg = e.target.value;
+  document.getElementById("loadKgLabel").innerText = kg;
+  ws.send(JSON.stringify({action: "set_load", kg: parseFloat(kg)}));
+};
+document.getElementById("assistPctSlider").oninput = (e) => {
+  const pct = e.target.value;
+  document.getElementById("assistPctLabel").innerText = pct;
+  ws.send(JSON.stringify({action: "set_assist_pct", pct: parseFloat(pct)}));
+};
+document.getElementById("startRecordingBtn").onclick = () => ws.send(JSON.stringify({action: "start_recording"}));
+document.getElementById("stopRecordingBtn").onclick = () => ws.send(JSON.stringify({action: "stop_recording"}));
+document.getElementById("refreshSessionsBtn").onclick = () => ws.send(JSON.stringify({action: "list_sessions"}));
+document.getElementById("applyManualPose").onclick = () => {
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+  const shoulder = parseFloat(document.getElementById("manualShoulder").value) || 0;
+  const elbow = parseFloat(document.getElementById("manualElbow").value) || 0;
+  ws.send(JSON.stringify({action: "set_manual_pose", mode: mode, shoulder_deg: shoulder, elbow_deg: elbow}));
+  document.getElementById("shoulderTorqueRow").style.display = (mode === "shoulder") ? "block" : "none";
+};
+document.getElementById("generateHeatmapBtn").onclick = () => {
+  document.getElementById("heatmapStatus").innerText = "running… (can take up to ~30s)";
+  ws.send(JSON.stringify({action: "generate_heatmap"}));
+};
+document.getElementById("capturePosesBtn").onclick = () => {
+  document.getElementById("posesStatus").innerText = "running…";
+  const view = document.getElementById("poseViewSelect").value;
+  ws.send(JSON.stringify({action: "capture_poses", view: view}));
+};
+document.getElementById("launchViewerBtn").onclick = () => {
+  ws.send(JSON.stringify({action: "launch_viewer"}));
+  document.getElementById("viewerStatus").innerText = "launching… (opens as a separate window)";
+};
+
+let exoLimits = { continuous_nm: 15, peak_nm: 24 };
+
+ws.onopen = () => ws.send(JSON.stringify({action: "get_exo_specs"}));
+
+ws.onmessage = (evt) => {
+  const msg = JSON.parse(evt.data);
+  if (msg.type === "exo_specs") {
+    exoLimits = { continuous_nm: msg.continuous_nm, peak_nm: msg.peak_nm };
+  } else if (msg.type === "status") {
+    if (msg.sensors) document.getElementById("sensorStatus").innerText = "status: " + msg.sensors;
+    if (msg.viewer) document.getElementById("viewerStatus").innerText = "viewer: " + msg.viewer;
+    if (msg.recording === "started") {
+      document.getElementById("recordingStatus").innerText = "● recording to " + msg.path;
+      document.getElementById("recordingStatus").style.color = "#b33";
+    } else if (msg.recording === "stopped") {
+      document.getElementById("recordingStatus").innerText = "not recording";
+      document.getElementById("recordingStatus").style.color = "#888";
+    }
+  } else if (msg.type === "sessions") {
+    const list = document.getElementById("sessionList");
+    if (!msg.items || !msg.items.length) {
+      list.innerHTML = "<li>(none recorded yet)</li>";
+    } else {
+      list.innerHTML = "";
+      msg.items.forEach(name => {
+        const li = document.createElement("li");
+        li.style.marginBottom = "4px";
+        const link = document.createElement("a");
+        link.href = "#"; link.innerText = name;
+        link.onclick = (e) => { e.preventDefault(); ws.send(JSON.stringify({action: "download_session", filename: name})); };
+        li.appendChild(link);
+        list.appendChild(li);
+      });
+    }
+  } else if (msg.type === "session_csv") {
+    const blob = new Blob([msg.content], {type: "text/csv"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = msg.filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } else if (msg.type === "kinematics") {
+    if (msg.mode === "shoulder") {
+      document.getElementById("shoulderElevation").innerText = msg.shoulder_elevation_deg.toFixed(1);
+      document.getElementById("shoulderVelocity").innerText = (msg.shoulder_velocity_deg_s ?? 0).toFixed(1);
+      document.getElementById("shoulderAcceleration").innerText = (msg.shoulder_acceleration_deg_s2 ?? 0).toFixed(1);
+    }
+    document.getElementById("elbowAngle").innerText = msg.elbow_flexion_deg.toFixed(1);
+    document.getElementById("elbowVelocity").innerText = (msg.elbow_velocity_deg_s ?? 0).toFixed(1);
+    document.getElementById("elbowAcceleration").innerText = (msg.elbow_acceleration_deg_s2 ?? 0).toFixed(1);
+    currentElbowAngle = msg.elbow_flexion_deg;
+    if (msg.mode === "shoulder") currentShoulderAngle = msg.shoulder_elevation_deg;
+  } else if (msg.type === "torque") {
+    if (msg.human_share_nm !== undefined) {
+      document.getElementById("totalTorqueLabel").innerText = msg.elbow_torque_nm.toFixed(2);
+      document.getElementById("humanTorqueLabel").innerText = msg.human_share_nm.toFixed(2);
+      document.getElementById("exoShareLabel").innerText = msg.exo_share_nm.toFixed(2);
+      const clsEl = document.getElementById("exoShareClass");
+      clsEl.innerText = `(${msg.exo_share_classification})`;
+      clsEl.style.color = msg.exo_share_classification === "ok" ? "#2E5E4E"
+                         : msg.exo_share_classification === "peak_only" ? "#d98c00" : "#b33";
+    }
+    if (msg.mode === "shoulder" && msg.shoulder_torque_nm !== undefined) {
+      document.getElementById("shoulderTorque").innerText = msg.shoulder_torque_nm.toFixed(2);
+      shoulderTorqueHistory.push(msg.shoulder_torque_nm);
+      if (shoulderTorqueHistory.length > MAX_POINTS) shoulderTorqueHistory.shift();
+    }
+    torqueHistory.push(msg.elbow_torque_nm);
+    if (torqueHistory.length > MAX_POINTS) torqueHistory.shift();
+    if (msg.elbow_flexion_deg !== undefined) {
+      torqueAngleHistory.push({ angle: msg.elbow_flexion_deg, torque: msg.elbow_torque_nm, cls: msg.classification });
+      if (torqueAngleHistory.length > MAX_ANGLE_POINTS) torqueAngleHistory.shift();
+      drawTorqueAngleChart();
+    }
+    drawTorqueChart();
+  } else if (msg.type === "viz_status") {
+    const statusEl = document.getElementById(msg.which === "heatmap" ? "heatmapStatus" : "posesStatus");
+    if (msg.state === "running") statusEl.innerText = "running…";
+    else if (msg.state === "done") statusEl.innerText = "done";
+    else if (msg.state === "error") statusEl.innerText = "error — see server console";
+  } else if (msg.type === "viz_image") {
+    const wrapId = msg.which === "heatmap" ? "heatmapImageWrap" : "posesImageWrap";
+    document.getElementById(wrapId).innerHTML =
+      `<img src="data:image/png;base64,${msg.image_base64}" style="max-width:100%; border:1px solid #ddd; border-radius:6px;">`;
+  }
+};
+
+function drawTorqueChart() {
+  const canvas = document.getElementById("torqueChart");
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Auto-scale: bound is whichever is bigger -- the actuator's own peak
+  // limit (so the limit lines are always visible even with small/no
+  // data yet), or the largest value actually seen so far (so nothing
+  // gets clipped off-canvas, e.g. shoulder torque or an over-limit
+  // elbow reading with a load applied).
+  const allValues = torqueHistory.concat(shoulderTorqueHistory).map(Math.abs);
+  const maxSeen = allValues.length ? Math.max(...allValues) : 0;
+  const boundNm = Math.max(exoLimits.peak_nm * 1.2, maxSeen * 1.15);
+  const yFor = (nm) => h / 2 - (nm / boundNm) * (h / 2);
+
+  // zero reference line
+  ctx.strokeStyle = "#ccc"; ctx.beginPath();
+  ctx.moveTo(0, yFor(0)); ctx.lineTo(w, yFor(0)); ctx.stroke();
+  ctx.fillStyle = "#888"; ctx.font = "11px sans-serif";
+  ctx.fillText("0 Nm", 4, yFor(0) - 3);
+
+  // continuous + peak limit lines (elbow/exo limits only), mirrored to
+  // both positive and negative, each labeled with its Nm value
+  ctx.strokeStyle = "#b33";
+  [exoLimits.continuous_nm, -exoLimits.continuous_nm].forEach(v => {
+    ctx.beginPath(); ctx.moveTo(0, yFor(v)); ctx.lineTo(w, yFor(v)); ctx.stroke();
+    ctx.fillStyle = "#b33"; ctx.fillText(`${v} Nm (continuous)`, 4, yFor(v) - 3);
+  });
+  ctx.setLineDash([6, 4]);
+  [exoLimits.peak_nm, -exoLimits.peak_nm].forEach(v => {
+    ctx.beginPath(); ctx.moveTo(0, yFor(v)); ctx.lineTo(w, yFor(v)); ctx.stroke();
+    ctx.fillStyle = "#b33"; ctx.fillText(`${v} Nm (peak)`, 4, yFor(v) - 3);
+  });
+  ctx.setLineDash([]);
+
+  // axis titles
+  ctx.fillStyle = "#555"; ctx.font = "12px sans-serif";
+  ctx.save();
+  ctx.translate(14, h / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = "center";
+  ctx.fillText("Torque (Nm)", 0, 0);
+  ctx.restore();
+  ctx.textAlign = "right";
+  ctx.fillText("time →", w - 4, h - 4);
+  ctx.textAlign = "left";
+
+  // elbow torque trace (green, always shown -- this is what's compared
+  // against the exo's real limits)
+  ctx.strokeStyle = "#2E5E4E"; ctx.lineWidth = 2; ctx.beginPath();
+  torqueHistory.forEach((nm, i) => {
+    const x = (i / MAX_POINTS) * w, y = yFor(nm);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // shoulder torque trace (blue, shoulder mode only -- no exo limit
+  // applies to it, shown for biomechanical context)
+  if (shoulderTorqueHistory.length) {
+    ctx.strokeStyle = "#3a6ea5"; ctx.lineWidth = 2; ctx.beginPath();
+    shoulderTorqueHistory.forEach((nm, i) => {
+      const x = (i / MAX_POINTS) * w, y = yFor(nm);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+  ctx.lineWidth = 1;
+
+  // current value labels, top-right, one per active trace -- angle
+  // included alongside torque so you don't need to also check Kinematics
+  ctx.font = "13px sans-serif";
+  let labelY = 16;
+  if (torqueHistory.length) {
+    ctx.fillStyle = "#2E5E4E";
+    const angleTxt = currentElbowAngle !== null ? ` @ ${currentElbowAngle.toFixed(0)}°` : "";
+    ctx.fillText(`Elbow: ${torqueHistory[torqueHistory.length - 1].toFixed(2)} Nm${angleTxt}`, w - 190, labelY);
+    labelY += 18;
+  }
+  if (shoulderTorqueHistory.length) {
+    ctx.fillStyle = "#3a6ea5";
+    const angleTxt = currentShoulderAngle !== null ? ` @ ${currentShoulderAngle.toFixed(0)}°` : "";
+    ctx.fillText(`Shoulder: ${shoulderTorqueHistory[shoulderTorqueHistory.length - 1].toFixed(2)} Nm${angleTxt}`, w - 190, labelY);
+  }
+}
+
+function drawTorqueAngleChart() {
+  const canvas = document.getElementById("torqueAngleChart");
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const angleMax = 130; // real joint ROM ceiling (0-130 deg)
+  const boundNm = exoLimits.peak_nm * 1.2;
+  const xFor = (deg) => (deg / angleMax) * w;
+  const yFor = (nm) => h / 2 - (nm / boundNm) * (h / 2);
+
+  // zero + limit reference lines
+  ctx.strokeStyle = "#ccc"; ctx.beginPath();
+  ctx.moveTo(0, yFor(0)); ctx.lineTo(w, yFor(0)); ctx.stroke();
+  ctx.fillStyle = "#888"; ctx.font = "11px sans-serif";
+  ctx.fillText("0 Nm", 4, yFor(0) - 3);
+
+  ctx.strokeStyle = "#b33";
+  [exoLimits.continuous_nm, -exoLimits.continuous_nm].forEach(v => {
+    ctx.beginPath(); ctx.moveTo(0, yFor(v)); ctx.lineTo(w, yFor(v)); ctx.stroke();
+  });
+  ctx.setLineDash([6, 4]);
+  [exoLimits.peak_nm, -exoLimits.peak_nm].forEach(v => {
+    ctx.beginPath(); ctx.moveTo(0, yFor(v)); ctx.lineTo(w, yFor(v)); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+
+  // scatter points, colored by classification (green=ok, orange=peak_only, red=exceeds)
+  const colorFor = (cls) => cls === "ok" ? "#2E5E4E" : cls === "peak_only" ? "#d98c00" : "#b33";
+  torqueAngleHistory.forEach(p => {
+    ctx.fillStyle = colorFor(p.cls);
+    ctx.beginPath();
+    ctx.arc(xFor(p.angle), yFor(p.torque), 2.5, 0, 2 * Math.PI);
+    ctx.fill();
+  });
+
+  // Highlight the CURRENT point (bigger ring + vertical dashed guide at
+  // the current elbow angle) so it's clear where "now" sits on the
+  // accumulated curve, not just a sea of same-looking dots.
+  if (torqueAngleHistory.length) {
+    const last = torqueAngleHistory[torqueAngleHistory.length - 1];
+    ctx.strokeStyle = "#1e1e1e"; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(xFor(last.angle), 0); ctx.lineTo(xFor(last.angle), h); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "#1e1e1e"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(xFor(last.angle), yFor(last.torque), 6, 0, 2 * Math.PI);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+
+  // axis titles + tick labels
+  ctx.fillStyle = "#555"; ctx.font = "12px sans-serif";
+  ctx.save();
+  ctx.translate(14, h / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = "center";
+  ctx.fillText("Elbow torque (Nm)", 0, 0);
+  ctx.restore();
+  ctx.textAlign = "center";
+  ctx.fillText("Elbow angle (deg) — shoulder angle NOT shown here (see the time chart above for shoulder torque)", w / 2, h - 4);
+  ctx.textAlign = "left";
+  ctx.fillText("0°", 2, h - 4);
+  ctx.textAlign = "right";
+  ctx.fillText("130°", w - 2, h - 4);
+}
+</script>
+</body>
+</html>
