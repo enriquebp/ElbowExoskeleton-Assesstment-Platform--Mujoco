@@ -1,3 +1,11 @@
+
+
+https://github.com/user-attachments/assets/76508135-511e-4564-b9c9-0aaba968e855
+
+
+
+
+
 # exo_elbow_platform
 
 **Repo:** [github.com/enriquebp/exo-elbow-platform](https://github.com/enriquebp/exo-elbow-platform)
