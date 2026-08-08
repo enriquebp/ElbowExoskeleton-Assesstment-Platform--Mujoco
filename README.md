@@ -180,4 +180,4 @@ It builds on and includes content from:
 - **[MyoSuite](https://github.com/MyoHub/myosuite)** (Vikash Kumar, Vittorio Caggiano, Huawei Wang et al.) — Apache 2.0 license. The `myoelbow_1dof6muscles_1dofexo` musculoskeletal model is used and extended here (shoulder joint re-enabled, exo actuator limits changed) under that license.
 - **[Penn Figueroa Robotics Lab elbow_exoskeleton](https://github.com/penn-figueroa-lab/elbow_exoskeleton)** — real hardware specifications (Cubemars AK45-36 actuator ratings, range of motion) and CAD geometry (fetched separately, not bundled — see [Exo CAD files](#exo-cad-files)). Check that repo for its own license before redistributing its CAD content.
 
-Developed at Fraunhofer IPA & IFF.
+Developed by Enrique Bances
